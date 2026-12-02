@@ -10,6 +10,29 @@ public sealed class GroundMover : MonoBehaviour
     [SerializeField, Min(0.1f)] float speed = 5f;
     Rigidbody body;
     Vector3 destination;
+    System.Func<bool> coversPointer;
+    float walkLimit = float.PositiveInfinity;
+    bool inputEnabled = true;
+
+    public void Configure(Collider floor, System.Func<bool> blockedByUi)
+    {
+        ground = floor;
+        coversPointer = blockedByUi;
+    }
+
+    public void SetWalkLimit(float x)
+    {
+        walkLimit = x;
+        destination.x = Mathf.Min(destination.x, x);
+    }
+
+    public void StopWalking() => destination = body.position;
+
+    public void MoveForEnding(Vector3 point)
+    {
+        inputEnabled = false;
+        destination = point;
+    }
 
     public static Vector2 Pointer {
         get {
@@ -52,10 +75,10 @@ public sealed class GroundMover : MonoBehaviour
 
     void Update()
     {
-        if (!Pressed || !ground || !Camera.main || SentencePanel.CoversPointer()) return;
+        if (!inputEnabled || !Pressed || !ground || !Camera.main || (coversPointer?.Invoke() ?? SentencePanel.CoversPointer())) return;
         Ray ray = Camera.main.ScreenPointToRay(Pointer);
         if (ground.Raycast(ray, out RaycastHit hit, Mathf.Infinity))
-            destination = new Vector3(hit.point.x, body.position.y, hit.point.z);
+            destination = new Vector3(Mathf.Min(hit.point.x, walkLimit), body.position.y, hit.point.z);
     }
 
     void FixedUpdate()
