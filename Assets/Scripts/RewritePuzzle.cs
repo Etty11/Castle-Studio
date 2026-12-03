@@ -14,7 +14,6 @@ internal sealed class RewritePuzzle
 
     public readonly string Title;
     public readonly string Instruction;
-    public bool HasMoves { get; private set; }
     public readonly List<Part> Parts = new();
     readonly Dictionary<string, Part> words = new();
     readonly Dictionary<string, string> positions = new();
@@ -45,7 +44,6 @@ internal sealed class RewritePuzzle
                 Text = match.Groups[3].Success ? match.Groups[3].Value : "_____"
             };
             Parts.Add(part);
-            if (part.Action == WordAction.Move) HasMoves = true;
             words.Add(part.Id, part);
             if (part.Action == WordAction.Swap)
                 positions.Add(part.Id, part.Id);
@@ -67,15 +65,30 @@ internal sealed class RewritePuzzle
         }
     }
 
-    public string ResolvedNarration => Title switch
+    internal sealed class Snapshot
     {
-        "The Aisle" => "A skeleton stands in the bed. The aisle is empty.",
-        "The Cage" => "The cage is empty. The floor is safe. The chain is not broken.",
-        "The Wall" => "The knight lit a torch and the shadows ran. The knight opened it with a key.",
-        "The Quill" => "The ink is wet. The quill is dry. A candle burns on the desk.",
-        "The Ledger" => "The ledger has lost a page from its binding. The scribe wrote in it with a quill. The room was dark. The scribe worked by the light of a candle.",
-        _ => ""
-    };
+        public readonly Dictionary<string, string> Positions;
+        public readonly HashSet<string> Deleted;
+
+        public Snapshot(Dictionary<string, string> positions, HashSet<string> deleted)
+        {
+            Positions = new Dictionary<string, string>(positions);
+            Deleted = new HashSet<string>(deleted);
+        }
+    }
+
+    public Snapshot Capture() => new(positions, deleted);
+
+    public void Restore(Snapshot snapshot)
+    {
+        positions.Clear();
+        foreach (var pair in snapshot.Positions) positions.Add(pair.Key, pair.Value);
+        deleted.Clear();
+        deleted.UnionWith(snapshot.Deleted);
+    }
+
+    public Part Find(string id) => id != null && words.TryGetValue(id, out var part) ? part : null;
+    public string Occupant(Part part) => positions.TryGetValue(part.Id, out var word) ? word : null;
 
     public bool Removed(string id) => deleted.Contains(id);
     public bool Has(string slot, string word) => positions.TryGetValue(slot, out var occupant) && occupant == word;
@@ -94,14 +107,11 @@ internal sealed class RewritePuzzle
         if (words.ContainsKey("wren-never") && Locked("wren-never")) deleted.Remove("wren-never");
     }
 
-    public bool Locked(string id) =>
-        (id == "wren-never" && !Has("chronicle", "ghost")) ||
-        (words[id].Action == WordAction.Move && words.ContainsKey("wax") && !Removed("wax")) ||
-        (words[id].Action == WordAction.Slot && words.ContainsKey("wax") && !Removed("wax"));
+    public bool Locked(string id) => id == "wren-never" && !Has("chronicle", "ghost");
 
     public void Toggle(string id)
     {
-        if (Solved || words[id].Action != WordAction.Delete || Locked(id)) return;
+        if (words[id].Action != WordAction.Delete || Locked(id) || (Solved && !Removed(id))) return;
         if (!deleted.Add(id)) deleted.Remove(id);
     }
 
@@ -115,7 +125,13 @@ internal sealed class RewritePuzzle
     public bool CanInsert(Part source, Part destination)
     {
         if (source == destination || !CanLift(source) || Locked(source.Id)) return false;
-        if (destination.Action == WordAction.Slot) return true;
+        if (destination.Action == WordAction.Slot)
+        {
+            string word = source.Action == WordAction.Move ? source.Id : positions[source.Id];
+            foreach (var (slot, expected) in solution)
+                if (slot == destination.Id) return word == expected;
+            return false;
+        }
         return source.Action == WordAction.Slot && positions[source.Id] == destination.Id;
     }
 
@@ -148,7 +164,6 @@ internal sealed class RewritePuzzle
             "The Cage" => "The cage is empty. The floor holds.",
             "The Wall" => "The torch lights. The iron gate rises, and the bookshelf slides aside.",
             "The Quill" => "The ink shines. The quill rises over the clean page.",
-            "The Ledger" => "The missing page is restored. Candlelight fills the archive.",
             _ => ""
         };
 
@@ -164,47 +179,24 @@ internal sealed class RewritePuzzle
                 if (Has("dry", "wet")) return "The ink is wet. The page is stained. Nothing can be written on a stain.";
                 if (Removed("stain")) return "The page is clean. The ink is dry. The quill is wet and writes nothing.";
                 break;
-            case "The Wall":
-                if (edited == "torch-slot" && Has("torch-slot", "wall-key")) return "The key casts no light.";
-                if (edited == "key-slot" && Has("key-slot", "wall-torch")) return "The torch does not fit the lock.";
-                break;
-            case "The Ledger":
-                if (edited == "writing" && Has("writing", "ledger-candle"))
-                    return "The scribe wrote in it with a candle.\nChronicle: It left a mark. Not a useful one.";
-                if (edited == "light" && Has("light", "page"))
-                    return "The room was dark. The scribe worked by the light of a page.\nChronicle: It did not glow.";
-                if (edited == "binding" && Has("binding", "quill"))
-                    return "The ledger has lost a quill from its binding.\nChronicle: It lost its pages. Not its quill.";
-                if ((edited == "writing" && Has("writing", "page")) ||
-                    (edited == "light" && Has("light", "quill")) ||
-                    (edited == "binding" && Has("binding", "ledger-candle")))
-                    return "Chronicle: That does not belong there.";
-                break;
         }
         return "";
     }
 
-    public string LockedFeedback(string id) => id == "wren-never"
-        ? "The word trembles, but does not yield."
-        : "Chronicle: The ledger is sealed. Even your hands will not reach it.";
-
     public static RewritePuzzle[] CreateAll() => new RewritePuzzle[]
     {
-        new("The Aisle", "Swap two red words. Click both or drag one onto the other.",
+        new("The Aisle", "Drag one word onto another to rewrite the aisle.",
             "A skeleton stands in the [swap:aisle|aisle]. The [swap:bed|bed] is empty.",
             System.Array.Empty<string>(), ("aisle", "bed"), ("bed", "aisle")),
-        new("The Cage", "Click a red word to erase it. Click it again to restore it.",
+        new("The Cage", "Drag a word outside the parchment to erase it. Click its outline to restore it.",
             "The cage is [delete:occupied|not] empty. The floor is [delete:unsafe|not] safe. The chain is [delete:chain|not] broken.",
             new[] { "occupied", "unsafe" }),
-        new("The Wall", "Drag the red phrases into the blanks.",
-            "The wall holds [move:wall-torch|a torch] and [move:wall-key|a key]. The hall is dark. The knight lit [slot:torch-slot] and the shadows ran. The gate is locked. The knight opened it with [slot:key-slot].",
+        new("The Wall", "Drag a phrase into each blank.",
+            "The wall holds [move:wall-torch|a torch] and [move:wall-key|a key]. The hall is dark. You lit [slot:torch-slot] and the shadows ran. The gate is locked. The knight opened it with [slot:key-slot].",
             System.Array.Empty<string>(), ("torch-slot", "wall-torch"), ("key-slot", "wall-key")),
-        new("The Quill", "Swap or erase the red words.",
+        new("The Quill", "Swap words within the passage or drag them outside to erase them.",
             "The ink is [swap:dry|dry]. The quill is [swap:wet|wet]. A [delete:stain|stain] covers the page. A [delete:desk-candle|candle] burns on the desk.",
             new[] { "stain" }, ("dry", "wet"), ("wet", "dry")),
-        new("The Ledger", "Erase a word and drag phrases into the blanks.",
-            "A [delete:wax|wax] seal closes the ledger. On the desk lie [move:page|a page], [move:quill|a quill] and [move:ledger-candle|a candle]. The ledger has lost [slot:binding] from its binding. The scribe wrote in it with [slot:writing]. The room was dark. The scribe worked by the light of [slot:light].",
-            new[] { "wax" }, ("binding", "page"), ("writing", "quill"), ("light", "ledger-candle")),
         new("Epitaph", "Swap, drag and erase to rewrite the ending.",
             "In the margin, a name is written: [move:wren|Wren]. Here lies [slot:name], who [delete:wren-never|never] left the dungeon. The [swap:chronicle|Chronicle] writes the ghost. The [swap:ghost|ghost] reads the Chronicle.",
             new[] { "wren-never" }, ("chronicle", "ghost"), ("ghost", "chronicle"), ("name", "wren"))

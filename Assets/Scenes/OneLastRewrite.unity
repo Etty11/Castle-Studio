@@ -166,17 +166,20 @@ MonoBehaviour:
   sceneryMaterial: {fileID: 2100000, guid: 8fa08ca9100c8794383792a77d0cd108, type: 2}
   art:
     ghost: {fileID: 0}
-    sarcophagus: {fileID: 0}
-    prologueShelf: {fileID: 0}
-    bed: {fileID: 0}
-    skeleton: {fileID: 0}
+    sarcophagus: {fileID: 6853529040048957019, guid: f18d3cd1386a33d41b12bf2d982961d8, type: 3}
+    prologueShelf: {fileID: 7087401967506653564, guid: 88c2001d73a50464eb0fcc9f032feb24, type: 3}
+    bed: {fileID: 2017482773316882208, guid: 4870d519dbe6cdb429c3c5b3036800c4, type: 3}
+    skeleton: {fileID: 6491683965393035299, guid: bf940ca0f06f8cb4383f2d2f08860019, type: 3}
     cage: {fileID: 0}
-    shieldWall: {fileID: 0}
-    ironGate: {fileID: 0}
-    slidingBookshelf: {fileID: 0}
-    archiveDesk: {fileID: 0}
+    shieldWall: {fileID: 7604343111928368042, guid: c5ab59af9f7a2f84c972e8bcb1e80200, type: 3}
+    ironGate: {fileID: 8792490156497073304, guid: 73d21cfa76f3218459187945796f2062, type: 3}
+    slidingBookshelf: {fileID: 7087401967506653564, guid: 88c2001d73a50464eb0fcc9f032feb24, type: 3}
+    archiveDesk: {fileID: 43590065463556248, guid: 8cf107ac85daa2641a6008ede29b7e86, type: 3}
     quill: {fileID: 0}
     ledger: {fileID: 0}
+    environment: {fileID: 2261227705105036444, guid: fb67ae476b7028a47b22d12282f26819, type: 3}
+    stairs: {fileID: 4690146882481185106, guid: 6bc679d93c59daa448efb0300bfd7a64, type: 3}
+  narrativePrefab: {fileID: 2032574016016341589, guid: 9fc3e504c76feca43b634833f56692a3, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

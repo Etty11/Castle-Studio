@@ -15,7 +15,7 @@ public sealed class CastleRewrite : MonoBehaviour
     {
         "Click the floor to move. Follow the corridor to the bookshelf.",
         "Continue past the bookshelf.",
-        "Continue to the bed. The red words can be changed."
+        "Hold and drag any word. Then continue to the bed."
     };
 
     static readonly float[] EnterAt = { 0, 3.8f, 7.1f, 10.1f, 14.8f, 19.7f, 24.7f };
@@ -26,19 +26,25 @@ public sealed class CastleRewrite : MonoBehaviour
     [SerializeField] RewriteScenery.Art art = new();
     RewritePuzzle[] puzzles;
     RewriteScenery world;
-    RewritePanel panel;
+    [SerializeField] NarrativeStageController narrativePrefab;
+    [SerializeField] SampleDungeonStage sampleStage;
+    [SerializeField, HideInInspector] bool playInitialized;
+    [System.NonSerialized] bool reloadQueued;
+    NarrativeStageController panel;
     GroundMover mover;
     int stage;
 
-    internal RewritePuzzle Puzzle => stage < 3 ? null : puzzles[stage - 3];
+    internal bool IsRunning => puzzles != null && panel;
+    internal RewritePuzzle Puzzle => puzzles == null || stage < 3 ? null : puzzles[stage - 3];
+    internal bool CanPracticeDragging => stage == Prologue.Length - 1;
     internal bool Ending { get; private set; }
     internal bool Ended { get; private set; }
     internal string Title => Ended ? "One Last Rewrite" : Ending ? "Epitaph" : Puzzle?.Title ?? "Prologue";
-    internal string Narration => Ending ? EndingLine : Prologue[stage];
+    internal string Narration => Ending ? EndingLine : stage < Prologue.Length ? Prologue[stage] : "";
     internal string Feedback { get; set; }
-    internal bool CanContinue => stage is 6 or 7 && Puzzle.Solved;
+    internal bool CanContinue => stage == 6 && Puzzle.Solved;
 
-    internal string Instruction => stage < 3 ? PrologueDirections[stage] :
+    internal string Instruction => sampleStage ? sampleStage.Instruction(stage, Puzzle) : stage < 3 ? PrologueDirections[stage] :
         !Puzzle.Solved ? Puzzle.Instruction : stage switch
         {
             3 => "Continue through the cleared aisle.",
@@ -50,57 +56,106 @@ public sealed class CastleRewrite : MonoBehaviour
     void Awake()
     {
         puzzles = RewritePuzzle.CreateAll();
-        panel = new RewritePanel(this);
-        world = new RewriteScenery(transform, art, sceneryMaterial);
-        mover = world.Player.AddComponent<GroundMover>();
-        mover.Configure(world.Ground, () => panel.CoversPointer);
+        panel = narrativePrefab ? Instantiate(narrativePrefab) : NarrativeUiFactory.CreateStage();
+        panel.Initialize(this);
+        if (sampleStage)
+        {
+            sampleStage.Initialize(() => panel.CoversPointer);
+        }
+        else
+        {
+            world = new RewriteScenery(transform, art, sceneryMaterial);
+            mover = world.Player.AddComponent<GroundMover>();
+            mover.Configure(world.Ground, () => panel.CoversPointer);
+        }
         RefreshWorld();
+        playInitialized = true;
+    }
+
+    void OnEnable() => RecoverPlaySessionIfNeeded();
+
+    void RecoverPlaySessionIfNeeded()
+    {
+        if (!Application.isPlaying || reloadQueued || puzzles != null || (!playInitialized && !panel)) return;
+        // A live script reload preserves scene objects, but discards the puzzle session and undo state.
+        reloadQueued = true;
+        StartCoroutine(ReloadAfterScriptChange());
+    }
+
+    IEnumerator ReloadAfterScriptChange()
+    {
+        yield return null;
+        var scene = gameObject.scene;
+        if (!Application.isPlaying || !scene.isLoaded || SceneManager.GetActiveScene() != scene) yield break;
+        SceneManager.LoadSceneAsync(scene.path);
     }
 
     void Update()
     {
-        panel.Update();
-        if (stage + 1 < EnterAt.Length && mover.transform.position.x >= EnterAt[stage + 1])
+        if (!IsRunning)
+        {
+            RecoverPlaySessionIfNeeded();
+            return;
+        }
+        if (stage + 1 >= EnterAt.Length) return;
+        if (sampleStage ? sampleStage.ReadyFor(stage + 1) : mover.transform.position.x >= EnterAt[stage + 1])
             Enter(stage + 1);
     }
 
-    void LateUpdate() => world.Animate(Time.deltaTime, mover.transform.position);
-    void OnGUI() => panel.Draw();
+    void LateUpdate()
+    {
+        if (!IsRunning) return;
+        if (sampleStage) sampleStage.Animate(Time.deltaTime);
+        else world.Animate(Time.deltaTime, mover.transform.position);
+    }
+
+    void OnDestroy() { if (panel) Destroy(panel.gameObject); }
 
     void Enter(int next)
     {
         stage = next;
-        if (stage < 3) mover.StopWalking();
+        if (stage < 3)
+        {
+            if (sampleStage) sampleStage.StopWalking();
+            else mover.StopWalking();
+        }
         Feedback = stage switch
         {
             3 => "The skeleton blocks the aisle. Old bones are heavy with old promises.",
             4 => Puzzle.Feedback(""),
             _ => ""
         };
-        panel.Reset();
+        panel.Show(true);
         RefreshWorld();
     }
 
     internal void ApplyEdit(string edited)
     {
+        if (!IsRunning) return;
         Feedback = Puzzle.Feedback(edited);
         RefreshWorld();
-        if (stage == 8 && Puzzle.Solved && !Ending)
+        if (stage == 7 && Puzzle.Solved && !Ending)
         {
             Ending = true;
-            panel.Reset();
+            panel.Show(true);
             StartCoroutine(Finish());
         }
     }
 
     internal void Continue()
     {
+        if (!IsRunning) return;
         if (Ended) SceneManager.LoadScene(gameObject.scene.name);
         else if (CanContinue) Enter(stage + 1);
     }
 
     void RefreshWorld()
     {
+        if (sampleStage)
+        {
+            sampleStage.Apply(puzzles, stage);
+            return;
+        }
         float limit = 29.8f;
         for (int i = 0; i < Obstructions.Length; i++)
         {
@@ -114,6 +169,13 @@ public sealed class CastleRewrite : MonoBehaviour
 
     IEnumerator Finish()
     {
+        if (sampleStage)
+        {
+            yield return sampleStage.Finish();
+            Ended = true;
+            panel.Show(false);
+            yield break;
+        }
         var position = mover.transform.position;
         mover.MoveForEnding(position);
         yield return new WaitForSeconds(1.25f);
@@ -123,6 +185,7 @@ public sealed class CastleRewrite : MonoBehaviour
             yield return WalkTo(new Vector3(RewriteScenery.StairX(step), .65f + RewriteScenery.StairHeight(step), .8f));
         yield return new WaitForSeconds(.45f);
         Ended = true;
+        panel.Show(false);
     }
 
     IEnumerator WalkTo(Vector3 point)

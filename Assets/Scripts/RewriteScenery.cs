@@ -7,6 +7,7 @@ internal sealed class RewriteScenery
     {
         public GameObject ghost, sarcophagus, prologueShelf, bed, skeleton, cage, shieldWall;
         public GameObject ironGate, slidingBookshelf, archiveDesk, quill, ledger;
+        public GameObject environment, stairs;
     }
 
     static readonly Color Slate = new(.22f, .27f, .32f);
@@ -19,11 +20,12 @@ internal sealed class RewriteScenery
     static readonly Color Flame = new(1f, .59f, .22f);
 
     readonly Transform root, skeleton, cage, gate, shelf, quill, ledgerCover;
-    readonly GameObject cageOccupant, chain, riskTiles, stain, candleFlame, torchFlame, wax, restoredPage;
+    readonly GameObject cageOccupant, chain, riskTiles, stain, candleFlame, torchFlame;
     readonly Light candleLight, torchLight, ambient;
     readonly Renderer ink;
     readonly Camera camera;
     readonly Material sceneryMaterial;
+    readonly float bedSurface;
     Vector3 skeletonTarget, cageTarget, gateTarget, shelfTarget;
     Quaternion quillTarget, ledgerTarget;
 
@@ -41,14 +43,22 @@ internal sealed class RewriteScenery
         Ground = Shape("Walkable floor", PrimitiveType.Cube, new Vector3(17, -.22f, 0),
             new Vector3(37, .42f, 6), Slate, collider: true).GetComponent<Collider>();
 
-        for (int i = 0; i < 36; i++)
+        if (art.environment)
         {
-            for (int row = 0; row < 3; row++)
+            Ground.GetComponent<Renderer>().enabled = false;
+            Prop("Dungeon environment", Vector3.zero, art.environment);
+        }
+        else
+        {
+            for (int i = 0; i < 36; i++)
             {
-                var shade = Color.Lerp(Slate, Stone, .10f + ((i * 3 + row * 7) % 7) * .045f);
-                Cube("Flagstone", new Vector3(i - .48f, -.045f, row * 2 - 2), new Vector3(.97f, .1f, 1.96f), shade);
+                for (int row = 0; row < 3; row++)
+                {
+                    var shade = Color.Lerp(Slate, Stone, .10f + ((i * 3 + row * 7) % 7) * .045f);
+                    Cube("Flagstone", new Vector3(i - .48f, -.045f, row * 2 - 2), new Vector3(.97f, .1f, 1.96f), shade);
+                }
+                Cube("Back wall stone", new Vector3(i - .48f, .66f, 3.13f), new Vector3(.98f, 1.34f, .45f), Stone);
             }
-            Cube("Back wall stone", new Vector3(i - .48f, .66f, 3.13f), new Vector3(.98f, 1.34f, .45f), Stone);
         }
 
         Player = Group("Wren", new Vector3(.6f, .65f, .35f)).gameObject;
@@ -81,6 +91,11 @@ internal sealed class RewriteScenery
             Cube("Mattress", new Vector3(0, .45f, 0), new Vector3(2f, .14f, .89f), Paper, bed);
             Cube("Pillow", new Vector3(-.72f, .55f, 0), new Vector3(.42f, .15f, .7f), Bone, bed);
         }
+
+        bedSurface = .57f;
+        if (art.bed)
+            foreach (var renderer in bed.GetComponentsInChildren<Renderer>())
+                bedSurface = Mathf.Max(bedSurface, renderer.bounds.max.y + .025f);
 
         skeleton = Prop("Skeleton", new Vector3(12.75f, 0, 0), art.skeleton);
         if (!art.skeleton)
@@ -138,18 +153,23 @@ internal sealed class RewriteScenery
         if (!art.ledger) Cube("Ledger binding", new Vector3(0, .067f, 0), new Vector3(.72f, .13f, .5f), Wood, ledger);
         ledgerCover = Group("Ledger cover hinge", new Vector3(.35f, .137f, 0), ledger);
         Cube("Ledger cover", new Vector3(-.35f, .024f, 0), new Vector3(.7f, .055f, .51f), Brass, ledgerCover);
-        wax = Shape("Wax seal", PrimitiveType.Cylinder, new Vector3(-.32f, .07f, -.12f),
-            new Vector3(.14f, .025f, .14f), new Color(.65f, .22f, .25f), ledgerCover).gameObject;
-        restoredPage = Cube("Restored ledger page", new Vector3(0, .146f, 0),
-            new Vector3(.62f, .022f, .44f), Paper, ledger).gameObject;
+        Cube("Ledger page", new Vector3(0, .146f, 0), new Vector3(.62f, .022f, .44f), Paper, ledger);
 
         Cube("Archive candle", new Vector3(27.48f, 1.1f, 2.15f), new Vector3(.11f, .37f, .11f), Paper);
         (candleFlame, candleLight) = MakeFlame("Archive candle flame", new Vector3(27.48f, 1.36f, 2.15f));
 
-        for (int i = 0; i < StairCount; i++)
+        if (art.stairs)
         {
-            float height = StairHeight(i);
-            Cube("Exit step", new Vector3(StairX(i), height / 2, .8f), new Vector3(.73f, height, 2.1f), Stone);
+            float middle = (StairX(0) + StairX(StairCount - 1)) / 2;
+            Prop("Exit stairs", new Vector3(middle, 0, .8f), art.stairs);
+        }
+        else
+        {
+            for (int i = 0; i < StairCount; i++)
+            {
+                float height = StairHeight(i);
+                Cube("Exit step", new Vector3(StairX(i), height / 2, .8f), new Vector3(.73f, height, 2.1f), Stone);
+            }
         }
 
         camera = Group("Main Camera", Vector3.zero).gameObject.AddComponent<Camera>();
@@ -171,7 +191,7 @@ internal sealed class RewriteScenery
 
     public void Apply(RewritePuzzle[] puzzles)
     {
-        skeletonTarget = puzzles[0].Solved ? new Vector3(11.25f, .57f, 1.85f) : new Vector3(12.75f, 0, 0);
+        skeletonTarget = puzzles[0].Solved ? new Vector3(11.90f, bedSurface, 1.85f) : new Vector3(12.75f, 0, 0);
         bool broken = puzzles[1].Removed("chain");
         chain.SetActive(!broken);
         cageTarget = broken ? new Vector3(17.5f, .02f, 0) : new Vector3(17.5f, 1.65f, 1.15f);
@@ -186,14 +206,11 @@ internal sealed class RewriteScenery
         stain.SetActive(!quillPuzzle.Removed("stain"));
         quillTarget = Quaternion.Euler(0, 0, quillPuzzle.Solved ? 13 : 76);
         Tint(ink, quillPuzzle.Solved ? new Color(.29f, .69f, .85f) : Slate);
-        bool unsealed = puzzles[4].Removed("wax");
-        wax.SetActive(!unsealed);
-        ledgerTarget = Quaternion.Euler(0, 0, unsealed ? -105 : 0);
-        restoredPage.SetActive(unsealed && puzzles[4].Has("binding", "page"));
+        ledgerTarget = Quaternion.Euler(0, 0, quillPuzzle.Solved ? -105 : 0);
         bool lit = !quillPuzzle.Removed("desk-candle");
         candleFlame.SetActive(lit);
         candleLight.enabled = lit;
-        candleLight.intensity = puzzles[4].Has("light", "ledger-candle") && unsealed ? 4.5f : 1.65f;
+        candleLight.intensity = quillPuzzle.Solved ? 4.5f : 1.65f;
         ambient.intensity = lit ? 1.15f : .29f;
     }
 
