@@ -121,10 +121,10 @@ internal sealed class SampleDungeonEffects
     public void Animate(float delta)
     {
         float blend = 1 - Mathf.Exp(-4.3f * delta);
-        gate.localPosition = Vector3.Lerp(gate.localPosition, gateStart + Vector3.up * (aisleClear ? 6.35f : 0), blend);
+        gate.localPosition = Vector3.Lerp(gate.localPosition, gateStart + Vector3.down * (aisleClear ? 6.35f : 0), blend);
         for (int i = 0; i < archiveDoor.Length; i++)
             archiveDoor[i].localPosition = Vector3.Lerp(archiveDoor[i].localPosition,
-                doorStarts[i] + Vector3.up * (archiveOpen ? 5.7f : 0), blend);
+                doorStarts[i] + Vector3.down * (archiveOpen ? 5.7f : 0), blend);
         archiveShelf.localPosition = Vector3.Lerp(archiveShelf.localPosition,
             shelfStart + Vector3.forward * (archiveOpen ? 4.8f : 0), blend);
         for (int i = 0; i < ceilingChains.Length; i++)
@@ -141,7 +141,7 @@ internal sealed class SampleDungeonEffects
         bool settling = aisleClear && skeletonRoute.Count == 1;
         Quaternion pose = heading.sqrMagnitude < .01f || !aisleClear ? skeletonRotation :
             Quaternion.LookRotation(heading.normalized);
-        if (settling) pose = Quaternion.Euler(90, 0, 0) * skeletonRotation;
+        if (settling) pose = bed.localRotation * Quaternion.Euler(90, 0, 0);
         skeleton.localRotation = Quaternion.Slerp(skeleton.localRotation, pose, blend);
         skeleton.localPosition = Vector3.MoveTowards(skeleton.localPosition, next, (settling ? 6f : 15f) * delta);
         if ((skeleton.localPosition - next).sqrMagnitude < .0025f) skeletonRoute.Dequeue();

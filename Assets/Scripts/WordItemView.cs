@@ -5,7 +5,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 public sealed class WordItemView : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
-    IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerClickHandler
+    IBeginDragHandler, IDragHandler, IEndDragHandler
 {
     [SerializeField] RectTransform visual;
     [SerializeField] TextMeshProUGUI label;
@@ -27,7 +27,6 @@ public sealed class WordItemView : MonoBehaviour, IPointerEnterHandler, IPointer
     public float LeadingSpace { get; private set; }
     public RectTransform Rect => (RectTransform)transform;
     internal bool IsBlank => visualState == 1;
-    internal bool IsGhost => visualState == 2;
     internal bool IsMoved => visualState == 3;
     internal bool IsWord { get; private set; }
 
@@ -54,14 +53,11 @@ public sealed class WordItemView : MonoBehaviour, IPointerEnterHandler, IPointer
         label.font = font;
         label.text = text;
         label.fontStyle = state == 3 ? FontStyles.Strikethrough : FontStyles.Normal;
-        ink = state is 2 or 3 ? NarrativeUiFactory.MutedInk : NarrativeUiFactory.Ink;
-        layout.preferredWidth = state == 1 ? 80 : Mathf.Ceil(label.GetPreferredValues(text).x) +
-            (state == 2 ? 29 : 1);
+        ink = IsMoved ? NarrativeUiFactory.MutedInk : NarrativeUiFactory.Ink;
+        layout.preferredWidth = state == 1 ? 80 : Mathf.Ceil(label.GetPreferredValues(text).x) + 1;
         layout.preferredHeight = 32;
-        label.rectTransform.offsetMin = new Vector2(state == 2 ? 18 : 0, 0);
-        outline.ShowRestoreMark(state == 2);
-        background.raycastTarget = isWord || state is 1 or 2;
-        name = state == 1 ? "BlankSlot" : state == 2 ? "GhostSlot" : "WordItem";
+        background.raycastTarget = isWord || IsBlank;
+        name = IsBlank ? "BlankSlot" : "WordItem";
         SetTarget(false);
         ShowLifted(false);
         label.color = ink;
@@ -70,9 +66,9 @@ public sealed class WordItemView : MonoBehaviour, IPointerEnterHandler, IPointer
     internal void SetTarget(bool active)
     {
         dropTarget = active;
-        outline.Configure(IsBlank || IsGhost ? new Color(.07f, .048f, .034f, .62f) : Color.clear,
-            active ? NarrativeUiFactory.LiftEdge : IsBlank || IsGhost ? NarrativeUiFactory.Copper : Color.clear,
-            IsBlank || IsGhost);
+        outline.Configure(IsBlank ? new Color(.07f, .048f, .034f, .62f) : Color.clear,
+            active ? NarrativeUiFactory.LiftEdge : IsBlank ? NarrativeUiFactory.Copper : Color.clear,
+            IsBlank);
     }
 
     internal void SetDisplacement(float value) => displacement = value;
@@ -88,7 +84,7 @@ public sealed class WordItemView : MonoBehaviour, IPointerEnterHandler, IPointer
     {
         if (!stage) return;
         float blend = 1 - Mathf.Exp(-21 * Time.unscaledDeltaTime);
-        bool highlight = hovered && !stage.IsDragging && (IsGhost || (IsWord && !IsMoved));
+        bool highlight = hovered && !stage.IsDragging && IsWord && !IsMoved;
         Vector2 offset = new(displacement, highlight ? 2 : 0);
         restingOffset = Vector2.Lerp(restingOffset, offset, blend);
         visual.anchoredPosition = restingOffset + Vector2.right * shake;
@@ -131,7 +127,7 @@ public sealed class WordItemView : MonoBehaviour, IPointerEnterHandler, IPointer
 
     public void OnBeginDrag(PointerEventData eventData)
     {
-        if (stage && eventData.button == PointerEventData.InputButton.Left && IsWord && !IsGhost && !IsMoved)
+        if (stage && eventData.button == PointerEventData.InputButton.Left && IsWord && !IsMoved)
             stage.BeginDrag(this, eventData);
     }
 
@@ -144,10 +140,4 @@ public sealed class WordItemView : MonoBehaviour, IPointerEnterHandler, IPointer
         if (stage) stage.Drop(this, eventData);
     }
 
-    public void OnPointerClick(PointerEventData eventData)
-    {
-        if (!stage || eventData.button != PointerEventData.InputButton.Left) return;
-        if (IsGhost) stage.RestoreWord(WordId);
-        else if (IsWord) stage.InspectWord(WordId);
-    }
 }

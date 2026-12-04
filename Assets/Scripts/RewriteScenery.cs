@@ -199,7 +199,7 @@ internal sealed class RewriteScenery
         riskTiles.SetActive(!puzzles[1].Removed("unsafe"));
         torchFlame.SetActive(puzzles[2].Has("torch-slot", "wall-torch"));
         torchLight.enabled = torchFlame.activeSelf;
-        gateTarget = new Vector3(22.8f, puzzles[2].Solved ? 2.7f : 0, 0);
+        gateTarget = new Vector3(22.8f, puzzles[2].Solved ? -3.1f : 0, 0);
         shelfTarget = new Vector3(23.23f, 0, puzzles[2].Solved ? 2.65f : .35f);
 
         var quillPuzzle = puzzles[3];

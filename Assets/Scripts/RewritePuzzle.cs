@@ -21,6 +21,9 @@ internal sealed class RewritePuzzle
     readonly (string slot, string word)[] solution;
     readonly string[] removals;
 
+    bool IsQuill => Title == "The Quill";
+    bool InkIsWet => Has("ink", "ink") ? Has("dry", "wet") : Has("wet", "wet");
+
     // Tags bind a stable identifier to a visible word or phrase.
     static readonly Regex Markup = new(@"\[(swap|delete|move|slot):([^\]|]+)(?:\|([^\]]+))?\]");
 
@@ -59,6 +62,7 @@ internal sealed class RewritePuzzle
         get
         {
             if (!deleted.SetEquals(removals)) return false;
+            if (IsQuill) return InkIsWet;
             foreach (var (slot, word) in solution)
                 if (!Has(slot, word)) return false;
             return true;
@@ -99,19 +103,21 @@ internal sealed class RewritePuzzle
         return positions.TryGetValue(part.Id, out var occupant) ? words[occupant].Text : part.Text;
     }
 
+    public bool CanSwap(Part first, Part second) =>
+        first?.Action == WordAction.Swap && second?.Action == WordAction.Swap && first != second &&
+        (!IsQuill || IsQuillObject(first.Id) == IsQuillObject(second.Id));
+
+    static bool IsQuillObject(string id) => id is "ink" or "quill";
+
     public void Swap(string first, string second)
     {
-        if (Solved || first == second || words[first].Action != WordAction.Swap ||
-            words[second].Action != WordAction.Swap) return;
+        if (Solved || !CanSwap(Find(first), Find(second))) return;
         (positions[first], positions[second]) = (positions[second], positions[first]);
-        if (words.ContainsKey("wren-never") && Locked("wren-never")) deleted.Remove("wren-never");
     }
-
-    public bool Locked(string id) => id == "wren-never" && !Has("chronicle", "ghost");
 
     public void Toggle(string id)
     {
-        if (words[id].Action != WordAction.Delete || Locked(id) || (Solved && !Removed(id))) return;
+        if (words[id].Action != WordAction.Delete || (Solved && !Removed(id))) return;
         if (!deleted.Add(id)) deleted.Remove(id);
     }
 
@@ -124,7 +130,7 @@ internal sealed class RewritePuzzle
 
     public bool CanInsert(Part source, Part destination)
     {
-        if (source == destination || !CanLift(source) || Locked(source.Id)) return false;
+        if (source == destination || !CanLift(source)) return false;
         if (destination.Action == WordAction.Slot)
         {
             string word = source.Action == WordAction.Move ? source.Id : positions[source.Id];
@@ -162,7 +168,7 @@ internal sealed class RewritePuzzle
         {
             "The Aisle" => "The skeleton leaves the aisle and settles on the bed.",
             "The Cage" => "The cage is empty. The floor holds.",
-            "The Wall" => "The torch lights. The iron gate rises, and the bookshelf slides aside.",
+            "The Wall" => "The torch lights. The iron gate sinks into the floor, and the bookshelf slides aside.",
             "The Quill" => "The ink shines. The quill rises over the clean page.",
             _ => ""
         };
@@ -175,8 +181,8 @@ internal sealed class RewritePuzzle
                 if (!Removed("unsafe")) return "The floor is not safe. Even ghosts sink.";
                 break;
             case "The Quill":
-                if (Removed("desk-candle")) return "The archive goes dark. Restore the word to relight the candle.";
-                if (Has("dry", "wet")) return "The ink is wet. The page is stained. Nothing can be written on a stain.";
+                if (Removed("desk-candle")) return "The archive goes dark. Use Undo to bring back the candle.";
+                if (InkIsWet) return "The ink is wet. The page is stained. Nothing can be written on a stain.";
                 if (Removed("stain")) return "The page is clean. The ink is dry. The quill is wet and writes nothing.";
                 break;
         }
@@ -188,15 +194,15 @@ internal sealed class RewritePuzzle
         new("The Aisle", "Drag one word onto another to rewrite the aisle.",
             "A skeleton stands in the [swap:aisle|aisle]. The [swap:bed|bed] is empty.",
             System.Array.Empty<string>(), ("aisle", "bed"), ("bed", "aisle")),
-        new("The Cage", "Drag a word outside the parchment to erase it. Click its outline to restore it.",
+        new("The Cage", "Drag words outside to erase them. Use Undo to reverse the last edit.",
             "The cage is [delete:occupied|not] empty. The floor is [delete:unsafe|not] safe. The chain is [delete:chain|not] broken.",
             new[] { "occupied", "unsafe" }),
         new("The Wall", "Drag a phrase into each blank.",
             "The wall holds [move:wall-torch|a torch] and [move:wall-key|a key]. The hall is dark. You lit [slot:torch-slot] and the shadows ran. The gate is locked. The knight opened it with [slot:key-slot].",
             System.Array.Empty<string>(), ("torch-slot", "wall-torch"), ("key-slot", "wall-key")),
         new("The Quill", "Swap words within the passage or drag them outside to erase them.",
-            "The ink is [swap:dry|dry]. The quill is [swap:wet|wet]. A [delete:stain|stain] covers the page. A [delete:desk-candle|candle] burns on the desk.",
-            new[] { "stain" }, ("dry", "wet"), ("wet", "dry")),
+            "The [swap:ink|ink] is [swap:dry|dry]. The [swap:quill|quill] is [swap:wet|wet]. A [delete:stain|stain] covers the page. A [delete:desk-candle|candle] burns on the desk.",
+            new[] { "stain" }),
         new("Epitaph", "Swap, drag and erase to rewrite the ending.",
             "In the margin, a name is written: [move:wren|Wren]. Here lies [slot:name], who [delete:wren-never|never] left the dungeon. The [swap:chronicle|Chronicle] writes the ghost. The [swap:ghost|ghost] reads the Chronicle.",
             new[] { "wren-never" }, ("chronicle", "ghost"), ("ghost", "chronicle"), ("name", "wren"))

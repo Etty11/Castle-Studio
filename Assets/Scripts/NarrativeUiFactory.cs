@@ -4,8 +4,8 @@ using UnityEngine.UI;
 
 public static class NarrativeUiFactory
 {
-    internal static readonly Color Ink = new Color32(237, 227, 207, 255);
-    internal static readonly Color MutedInk = new Color32(173, 151, 124, 255);
+    internal static readonly Color Ink = Color.white;
+    internal static readonly Color MutedInk = Color.white;
     internal static readonly Color Copper = new Color32(74, 59, 44, 255);
     internal static readonly Color Gold = new Color32(212, 155, 66, 255);
     internal static readonly Color HoverInk = new Color32(255, 205, 112, 255);
@@ -34,9 +34,7 @@ public static class NarrativeUiFactory
         stage.anchoredPosition = new Vector2(0, 14);
         stage.sizeDelta = new Vector2(-48, 253);
         var parchment = stage.gameObject.AddComponent<Image>();
-        parchment.color = new Color32(31, 26, 22, 255);
-        var grain = Frame("Parchment grain", stage);
-        grain.Configure(Color.clear, Color.clear, drawGrain: true);
+        parchment.color = Color.black;
         var frame = Frame("Copper frame", stage);
         frame.Configure(Color.clear, Copper, edgeWidth: 2);
         var inner = Rect("Inner rule", stage);
@@ -48,7 +46,7 @@ public static class NarrativeUiFactory
         title.fontStyle = FontStyles.Bold;
         Top(title.rectTransform, 24, 0, 15, 42);
         title.rectTransform.anchorMax = new Vector2(.39f, 1);
-        var status = Text("Status", stage, 16, new Color32(214, 178, 126, 255));
+        var status = Text("Status", stage, 16, Ink);
         status.alignment = TextAlignmentOptions.MidlineRight;
         status.textWrappingMode = TextWrappingModes.Normal;
         Top(status.rectTransform, 12, 24, 12, 47);
@@ -92,7 +90,7 @@ public static class NarrativeUiFactory
         notice.anchorMax = new Vector2(.84f, 1);
         notice.offsetMin = new Vector2(0, -88);
         notice.offsetMax = new Vector2(0, -24);
-        Frame("Notice frame", notice).Configure(new Color32(27, 21, 17, 246),
+        Frame("Notice frame", notice).Configure(Color.black,
             new Color32(126, 87, 47, 255), edgeWidth: 1);
 
         var text = Text("Message", notice, 20, Ink);

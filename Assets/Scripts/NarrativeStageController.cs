@@ -11,7 +11,7 @@ using UnityEngine.UI;
 using UnityEngine.InputSystem.UI;
 #endif
 
-public enum NarrativeAction { Swap, Insert, Delete, Restore }
+public enum NarrativeAction { Swap, Insert, Delete }
 
 public readonly struct NarrativeEdit
 {
@@ -38,6 +38,7 @@ public sealed class NarrativeStageController : MonoBehaviour
     [SerializeField] WordItemView wordPrefab;
     [SerializeField] RectTransform floatingWordCard;
     [SerializeField, FormerlySerializedAs("serif")] TMP_FontAsset narrativeFont;
+    [SerializeField] TMP_FontAsset helperFont;
 
     readonly List<WordItemView> words = new();
     readonly Stack<RewritePuzzle.Snapshot> undo = new();
@@ -97,7 +98,12 @@ public sealed class NarrativeStageController : MonoBehaviour
         cardLabel.color = NarrativeUiFactory.LiftInk;
         card.gameObject.SetActive(false);
         notice = NarrativeUiFactory.CreateTopNotice((RectTransform)transform);
-        notice.font = font;
+        var secondaryFont = helperFont ? helperFont : font;
+        StyleHelperText(status, secondaryFont);
+        StyleHelperText(instruction, secondaryFont);
+        StyleHelperText(undoButton.GetComponentInChildren<TextMeshProUGUI>(true), secondaryFont);
+        StyleHelperText(continueText, secondaryFont);
+        StyleHelperText(notice, secondaryFont);
 
         audioSource = gameObject.AddComponent<AudioSource>();
         audioSource.playOnAwake = false;
@@ -105,6 +111,12 @@ public sealed class NarrativeStageController : MonoBehaviour
         undoButton.onClick.AddListener(() => Undo());
         continueButton.onClick.AddListener(game.Continue);
         Show(true);
+    }
+
+    static void StyleHelperText(TextMeshProUGUI label, TMP_FontAsset typeface)
+    {
+        label.font = typeface;
+        label.color = new Color(1f, 1f, 1f, .72f);
     }
 
     static void EnsureEventSystem()
@@ -167,15 +179,12 @@ public sealed class NarrativeStageController : MonoBehaviour
                     continue;
                 }
 
+                if (puzzle.Removed(part.Id)) continue;
+
                 string occupant = puzzle.Occupant(part);
                 if (part.Action == WordAction.Slot && occupant == null)
                 {
                     AddItem("", part.Id, null, spacing, 1, false);
-                    spacing = 0;
-                }
-                else if (puzzle.Removed(part.Id))
-                {
-                    AddItem(part.Text, part.Id, null, spacing, 2, false);
                     spacing = 0;
                 }
                 else
@@ -197,8 +206,9 @@ public sealed class NarrativeStageController : MonoBehaviour
     {
         lastFlowWidth = flow.rect.width;
         LayoutRebuilder.ForceRebuildLayoutImmediate(flow);
+        float passageHeight = LayoutUtility.GetPreferredHeight(flow);
         var size = narrativeStageRect.sizeDelta;
-        size.y = Mathf.Max(253, LayoutUtility.GetPreferredHeight(flow) + 122);
+        size.y = Mathf.Max(253, passageHeight + 122);
         narrativeStageRect.sizeDelta = size;
     }
 
@@ -281,7 +291,7 @@ public sealed class NarrativeStageController : MonoBehaviour
         var hit = pointer.pointerCurrentRaycast.gameObject;
         var candidate = hit ? hit.GetComponentInParent<WordItemView>() : null;
         if (outside || (candidate && (SameSource(candidate, source) ||
-            !(candidate.IsWord || candidate.IsBlank) || candidate.IsGhost))) candidate = null;
+            !(candidate.IsWord || candidate.IsBlank)))) candidate = null;
         SetTarget(candidate);
     }
 
@@ -347,15 +357,12 @@ public sealed class NarrativeStageController : MonoBehaviour
         var from = puzzle?.Find(edit.Source);
         var to = puzzle?.Find(edit.Target);
         if (from == null) return Rejected;
-        if (puzzle.Locked(from.Id)) return "The word trembles, but does not yield.";
 
         bool allowed = edit.Action switch
         {
-            NarrativeAction.Swap => !puzzle.Solved && from.Action == WordAction.Swap &&
-                to?.Action == WordAction.Swap && from != to,
+            NarrativeAction.Swap => !puzzle.Solved && puzzle.CanSwap(from, to),
             NarrativeAction.Insert => !puzzle.Solved && to != null && puzzle.CanInsert(from, to),
             NarrativeAction.Delete => !puzzle.Solved && from.Action == WordAction.Delete && !puzzle.Removed(from.Id),
-            NarrativeAction.Restore => from.Action == WordAction.Delete && puzzle.Removed(from.Id),
             _ => false
         };
         return allowed ? ValidateAction?.Invoke(edit) : Rejected;
@@ -417,23 +424,6 @@ public sealed class NarrativeStageController : MonoBehaviour
         if (warned) SetWarning(false);
     }
 
-    internal void RestoreWord(string id)
-    {
-        if (!IsRunning || IsDragging) return;
-        var edit = new NarrativeEdit(NarrativeAction.Restore, id);
-        string error = Validate(edit);
-        if (error == null) Commit(edit);
-        else ShowNotice(error);
-    }
-
-    internal void InspectWord(string id)
-    {
-        if (IsRunning && id == "wren-never" && game.Puzzle?.Locked(id) == true)
-        {
-            ShowNotice("The word trembles, but does not yield.");
-            words.Find(item => item.WordId == id)?.Reject();
-        }
-    }
 
     void Commit(NarrativeEdit edit)
     {
@@ -443,8 +433,7 @@ public sealed class NarrativeStageController : MonoBehaviour
         {
             case NarrativeAction.Swap: puzzle.Swap(edit.Source, edit.Target); break;
             case NarrativeAction.Insert: puzzle.Move(edit.Source, edit.Target); break;
-            case NarrativeAction.Delete:
-            case NarrativeAction.Restore: puzzle.Toggle(edit.Source); break;
+            case NarrativeAction.Delete: puzzle.Toggle(edit.Source); break;
         }
 
         audioSource.PlayOneShot(tap);
